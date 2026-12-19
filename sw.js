@@ -2,11 +2,11 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'los-dinero-shell:' + encodeURIComponent(base) + ':'
-const current = prefix + '6517190bf0b1b41c21c6'
+const current = prefix + 'fe019cb985ea5b1e37aa'
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
 const staticFiles = new Set(
-  ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'].map(
+  ['manifest.webmanifest', ...["./icon-180.png?v=80fd1eee232f","./icon-192.png?v=aa7ca92941c6","./icon-512.png?v=ee43b716dc3a"]].map(
     (file) => new URL(file, base).href,
   ),
 )
@@ -27,7 +27,7 @@ async function load(url) {
       !(await response.clone().text()).includes(marker)
     )
       throw Error('Página no reconocida.')
-  } else if (url.endsWith('.png')) {
+  } else if (new URL(url).pathname.endsWith('.png')) {
     if (!response.headers.get('Content-Type')?.startsWith('image/png')) throw Error('Icono no válido.')
   } else {
     const manifest = await response.clone().json()
