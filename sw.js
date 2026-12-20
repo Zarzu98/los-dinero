@@ -2,13 +2,12 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'los-dinero-shell:' + encodeURIComponent(base) + ':'
-const current = prefix + '39de7807c9df2486b865'
+const build = 'a5251b3709170e7d845d'
+const current = prefix + build
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
 const staticFiles = new Set(
-  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84"]].map(
-    (file) => new URL(file, base).href,
-  ),
+  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84"]].map((file) => new URL(file, base).href),
 )
 const marker = '<meta name="application-name" content="Los Dinero">'
 
@@ -28,10 +27,12 @@ async function load(url) {
     )
       throw Error('Página no reconocida.')
   } else if (new URL(url).pathname.endsWith('.png')) {
-    if (!response.headers.get('Content-Type')?.startsWith('image/png')) throw Error('Icono no válido.')
+    if (!response.headers.get('Content-Type')?.startsWith('image/png'))
+      throw Error('Icono no válido.')
   } else {
     const manifest = await response.clone().json()
-    if (manifest.name !== 'Los Dinero' || manifest.scope !== './') throw Error('Manifiesto no válido.')
+    if (manifest.name !== 'Los Dinero' || manifest.scope !== './')
+      throw Error('Manifiesto no válido.')
   }
   return response
 }
@@ -41,9 +42,18 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(current)
       await Promise.all([main, ...staticFiles].map(async (url) => cache.put(url, await load(url))))
+      // A CDN can briefly serve the new worker alongside the previous HTML.
+      const page = await cache.match(main)
+      if (!(await page.text()).includes('<meta name="los-dinero-build" content="' + build + '">'))
+        throw Error('La nueva página todavía no está disponible.')
       await self.skipWaiting()
     })(),
   )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'los-dinero:build')
+    event.source?.postMessage({ type: 'los-dinero:build', build })
 })
 
 self.addEventListener('activate', (event) => {
@@ -78,12 +88,18 @@ async function navigation() {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request
-  if (request.method !== 'GET' || request.headers.has('Authorization') || request.headers.has('Range'))
+  if (
+    request.method !== 'GET' ||
+    request.headers.has('Authorization') ||
+    request.headers.has('Range')
+  )
     return
   const url = request.url
   if (request.mode === 'navigate' && (url === main || url === alternate)) {
     event.respondWith(navigation())
   } else if (staticFiles.has(url)) {
-    event.respondWith(caches.match(url, { cacheName: current }).then((hit) => hit || fetch(request)))
+    event.respondWith(
+      caches.match(url, { cacheName: current }).then((hit) => hit || fetch(request)),
+    )
   }
 })
