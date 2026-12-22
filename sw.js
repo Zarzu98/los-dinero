@@ -2,7 +2,7 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'los-dinero-shell:' + encodeURIComponent(base) + ':'
-const build = '2f89de4881c17019459a'
+const build = '166a926cac9b91791809'
 const current = prefix + build
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
