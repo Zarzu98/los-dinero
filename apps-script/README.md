@@ -1,0 +1,24 @@
+# Compartidos en Los Dinero
+
+Cada persona usa su cuenta y su propia implementación de Apps Script, asociada al proyecto de Google Cloud de Los Dinero. El permiso `drive.file` limita el acceso a los archivos que esa cuenta ha autorizado para la app. No compartas la URL de tu implementación, claves ni códigos de vinculación.
+
+## Actualizar una conexión existente
+
+1. Revisa qué dispositivos tienes vinculados. Todos ellos podrán sincronizar los espacios de esta cuenta. Si ya no controlas alguno, ejecuta `desvincularDispositivos` y vuelve a vincular solo los que utilices.
+2. En el proyecto de Atajos, sustituye el contenido de `Conexion.gs` por [esta versión](Conexion.gs). Conserva el archivo del atajo, su función `doPost(e)` y las propiedades del script.
+3. En **Configuración del proyecto**, activa la visualización de `appsscript.json`. En el array `oauthScopes` añade `"https://www.googleapis.com/auth/drive.file"` sin eliminar las entradas existentes, incluidas `https://www.googleapis.com/auth/drive.appdata` y `https://www.googleapis.com/auth/script.external_request`. Si el proyecto usa permisos automáticos, incluye también los que ya usa el atajo al definir la lista explícita.
+4. Guarda, elige `comprobarCompartidos` y pulsa **Ejecutar**. Acepta el permiso de Google. El registro solo muestra el número de espacios visibles. Si faltan espacios, comprueba la cuenta, el proyecto de Cloud y que hayas abierto la invitación en Los Dinero.
+5. En **Implementar → Gestionar implementaciones** edita la aplicación web con el lápiz. Elige **Nueva versión** y pulsa **Implementar**. Mantén su URL terminada en `/exec`. No hace falta generar otro código si conservaste las vinculaciones.
+6. Con la app actualizada abre **Sincronización y copias → Conexión automática → Comprobar compartidos**. Este botón prueba Apps Script incluso si el navegador aún tiene autorización directa.
+
+Si empiezas desde cero, sigue primero los pasos de **Conexión automática** para añadir el archivo y la línea de `doPost`. Añade el permiso del paso 3 antes de implementar y después vincula el dispositivo.
+
+## Comprobar el resultado
+
+Abre un espacio de prueba autorizado. Cuando caduque la autorización del navegador, vuelve a abrirlo y guarda una nota. Confirma el cambio desde otro dispositivo. Con un lector, verifica que solo se permite consultar. El selector de archivos de Google, la creación de espacios compartidos y la gestión de permisos siguen usando la autorización directa.
+
+Las consultas automáticas se realizan mientras la aplicación está visible. No se necesitan activadores periódicos. Si Google revoca los permisos del proyecto o el propietario retira tu acceso, la app deja de poder sincronizar esos datos.
+
+## Pruebas locales
+
+Ejecuta `node tests/shared.mjs` desde la raíz. Las pruebas simulan Drive y Apps Script. Verifican también que el código incluido en la aplicación coincide con `Conexion.gs`. Si modificas el módulo incluido en `index.html`, actualiza su hash en la política de seguridad y usa el mismo identificador de versión en el HTML y en `sw.js`.
