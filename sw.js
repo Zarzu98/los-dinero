@@ -2,12 +2,12 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'los-dinero-shell:' + encodeURIComponent(base) + ':'
-const build = '198eebcae9fd9c81de68'
+const build = '81b01a8fec6bf6b0c9dd'
 const current = prefix + build
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
 const staticFiles = new Set(
-  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84"]].map((file) => new URL(file, base).href),
+  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84","./assets/DataManager-B6Jo0zLa.js","./assets/DataManager-CVkilDgG.css","./assets/Finder-CaQOm-6M.js","./assets/Import-CQ68sWdm.css","./assets/Import-CpjQhIX1.js","./assets/Recurring-WmoaIDJJ.js","./assets/Recurring-pZJOCXRw.css","./assets/Trash-DZ9YQ4r2.js","./assets/index-CxsW9l9e.js","./assets/index-DFrxeNxT.css","./assets/inter-latin-wght-normal-B-_oQOMI.woff2","./assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2"]].map((file) => new URL(file, base).href),
 )
 const marker = '<meta name="application-name" content="Los Dinero">'
 
@@ -18,21 +18,26 @@ async function load(url) {
     redirect: 'error',
   })
   if (response.status !== 200 || response.url !== url) throw Error('Recurso no disponible.')
+  const pathname = new URL(url).pathname
+  const contentType = response.headers.get('Content-Type') || ''
   if (url === main) {
     // Authentication redirects, 404 pages, HTML error screens and other applications
     // must not replace the last working shell.
     if (
-      !response.headers.get('Content-Type')?.startsWith('text/html') ||
+      !contentType.startsWith('text/html') ||
       !(await response.clone().text()).includes(marker)
     )
       throw Error('Página no reconocida.')
-  } else if (new URL(url).pathname.endsWith('.png')) {
-    if (!response.headers.get('Content-Type')?.startsWith('image/png'))
-      throw Error('Icono no válido.')
-  } else {
+  } else if (pathname.endsWith('.png')) {
+    if (!contentType.startsWith('image/png')) throw Error('Icono no válido.')
+  } else if (pathname.endsWith('manifest.webmanifest')) {
     const manifest = await response.clone().json()
     if (manifest.name !== 'Los Dinero' || manifest.scope !== './')
       throw Error('Manifiesto no válido.')
+  } else if (pathname.endsWith('.js')) {
+    if (!/(javascript|ecmascript)/i.test(contentType)) throw Error('Script no válido.')
+  } else if (pathname.endsWith('.css')) {
+    if (!contentType.startsWith('text/css')) throw Error('Estilo no válido.')
   }
   return response
 }
@@ -66,24 +71,33 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-// Always refresh the HTML when online, even if only the public OAuth client
-// ID changed and the service worker itself has identical bytes.
-async function navigation() {
-  let response
+// Serve the cached shell immediately for instant mobile startup, and refresh
+// in the background so meta/config updates still propagate cleanly.
+async function refreshMain() {
   try {
-    response = await load(main)
-  } catch (error) {
-    const saved = await caches.match(main, { cacheName: current })
-    if (saved) return saved
-    throw error
-  }
-  try {
+    const response = await load(main)
     const cache = await caches.open(current)
     await cache.put(main, response.clone())
+    return response
+  } catch {
+    return null
+  }
+}
+
+async function navigation(event) {
+  const saved = await caches.match(main, { cacheName: current })
+  if (saved) {
+    event.waitUntil(refreshMain())
+    return saved
+  }
+  const fresh = await load(main)
+  try {
+    const cache = await caches.open(current)
+    await cache.put(main, fresh.clone())
   } catch {
     // A storage quota failure must not block opening the online version.
   }
-  return response
+  return fresh
 }
 
 self.addEventListener('fetch', (event) => {
@@ -96,7 +110,7 @@ self.addEventListener('fetch', (event) => {
     return
   const url = request.url
   if (request.mode === 'navigate' && (url === main || url === alternate)) {
-    event.respondWith(navigation())
+    event.respondWith(navigation(event))
   } else if (staticFiles.has(url)) {
     event.respondWith(
       caches.match(url, { cacheName: current }).then((hit) => hit || fetch(request)),

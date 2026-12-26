@@ -39,7 +39,7 @@ function ldFetch_(path, options) {
     followRedirects:false, muteHttpExceptions:true, escaping:false
   })
   const status = response.getResponseCode()
-  if (status !== 200 && status !== 201) throw { status: status === 401 ? 403 : status }
+  if (status !== 200 && status !== 201 && status !== 204) throw { status: status === 401 ? 403 : status }
   return response
 }
 function ldAccount_() {
@@ -81,6 +81,31 @@ function ldMove_(req) {
   const names = files.map(f => f.name).filter(n => pattern.test(n))
   if (!names.length || new Set(names).size !== names.length) throw {status:409}
   if (req.cmd === 'list') return names
+  if (req.cmd === 'prune') {
+    const retain = Math.max(20, Number.isInteger(req.keep) ? req.keep : 60)
+    const entries = files
+      .map(f => ({ file: f, match: pattern.exec(f.name) }))
+      .filter(e => e.match)
+      .map(e => ({ file: e.file, version: e.match[1], parents: e.match.slice(2).filter(Boolean) }))
+    const anc = new Set()
+    for (const e of entries) for (const p of e.parents) anc.add(p)
+    const heads = entries.filter(e => !anc.has(e.version))
+    if (heads.length !== 1 || entries.length <= retain) return 0
+    const keepSet = new Set([heads[0].version, ...heads[0].parents])
+    entries.sort((a, b) => b.version.localeCompare(a.version))
+    const removable = entries.slice(retain).filter(e => !keepSet.has(e.version)).reverse().slice(0, 20)
+    let deleted = 0
+    for (const item of removable) {
+      try {
+        ldFetch_('/drive/v3/files/' + item.file.id, { method: 'delete' })
+        deleted++
+      } catch (e) {
+        if (e?.status === 404) continue
+        break
+      }
+    }
+    return deleted
+  }
   const bill = ['readInvoice','saveInvoice'].includes(req.cmd)
   const name = req.name
   if (typeof name !== 'string' || !(bill ? /^factura-[a-f0-9]{64}$/ : pattern).test(name)) throw {status:400}
@@ -223,7 +248,7 @@ function ldSync_(e) {
       const value = req.action === 'write' ? ldLocked_(run) : run()
       return reply({ok:true,account:user,value})
     }
-    const value = ['write','saveInvoice'].includes(req.cmd) ? ldLocked_(() => {
+    const value = ['write','saveInvoice','prune'].includes(req.cmd) ? ldLocked_(() => {
       if (props.getProperty(slot) !== user) throw {status:401}
       return ldMove_(req)
     }) : ldMove_(req)
