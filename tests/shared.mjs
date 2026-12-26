@@ -99,3 +99,34 @@ test('401 anticipado, cambios de permisos y revocación del dispositivo',async()
   await assert.rejects(api.list(),{status:401})
   assert.equal(state.writes,0)
 })
+
+test('La nube abre Conexión automática en privados, compartidos y solo lectura', () => {
+  const code = between('function V(e,t){if(o&&s&&e.kind===`profile`','function te(){D?.draft') +
+    between('function yJ({version:', 'function bJ({heads:')
+  const element = (type, props) => ({type, ...props})
+  for (const shared of [null, {readonly:false}, {readonly:true}]) {
+    let dialog, page = '', backup
+    const ctx = vm.createContext({
+      o:shared, s:shared?.readonly, D:null, O:value=>{dialog=value},
+      d:{useState:initial=>[initial === '' ? page : initial,value=>{page=value}]},
+      X:{jsx:element,jsxs:element,Fragment:'fragment'}, cy:{enabled:true}, Z:{linked:true},
+      mv:'dialog', Cq:'connection', uJ:()=>'', c4:value=>{backup=value},
+      bo:1,si:2,ur:3,ep:4,ia:5,op:6,u6:7,sm:8
+    })
+    vm.runInContext(code,ctx)
+    ctx.V({kind:'sync'})
+    assert.equal(dialog.kind,'sync')
+    const book={spaces:[{title:'Casa'}]}
+    const render=()=>ctx.yJ({storage:{shared,space:book.spaces[0],book,folder:{kind:'pages'}}})
+    const options = render().children.children.filter(item=>item?.type==='button')
+    assert.equal(options.some(b=>b.children.includes('Historial de guardados')), !shared)
+    options.find(b=>b.children.includes(shared?'Copia de este espacio':'Copia de todos los espacios')).onClick()
+    assert.equal(backup,book)
+    options.find(b=>b.children.includes('Conexión automática')).onClick()
+    assert.equal(render().children.type,'connection')
+    render().back()
+    assert.equal(render().title,'Sincronización y copias')
+    ctx.V({kind:'spaces'})
+    assert.equal(dialog.kind,'spaces')
+  }
+})
