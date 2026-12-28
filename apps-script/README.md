@@ -22,3 +22,11 @@ Las consultas automáticas se realizan mientras la aplicación está visible. No
 ## Pruebas locales
 
 Ejecuta `node tests/shared.mjs` desde la raíz. Las pruebas simulan Drive y Apps Script. Verifican también que el código incluido en la aplicación coincide con `Conexion.gs`. Si modificas el módulo incluido en `index.html`, actualiza su hash en la política de seguridad y usa el mismo identificador de versión en el HTML y en `sw.js`.
+
+## Órbita
+
+Órbita funciona por separado en [su propia dirección](https://zarzu98.github.io/los-dinero/orbita/). Abre Ajustes → General → Conectar Google Drive y elige qué copia conservar. La primera vez guarda la copia local. En otros dispositivos elige «Usar Drive» si quieres recuperar lo que ya guardaste. Revisa antes el contenido local y exporta una copia si lo necesitas.
+
+La sesión de Google y el historial de Órbita son independientes de Los Dinero. El acceso directo de Google funciona sin Apps Script. Para mantener la sincronización de Órbita cuando caduque el acceso de Google, actualiza el archivo Conexion.gs en el mismo proyecto y publica la nueva versión de la implementación. No cambies la URL de Los Dinero. Guarda una primera versión de Órbita en Drive, ejecuta vincularOrbita y utiliza la propiedad LD_ORBITA en Ajustes → Google Drive → Conexión automática con Apps Script. El código caduca en 15 minutos. No lo compartas. La función desvincularDispositivos revoca las vinculaciones de ambas aplicaciones.
+
+El intercambio de movimientos es opcional, con autorización por envío. Actívalo en la pestaña Opciones de desarrollador de Perfil y datos en Los Dinero y de Ajustes en Órbita. Abre Pagos en Órbita y elige Conectar con Los Dinero. Las facturas se abren en la aplicación financiera, con sus permisos originales. Al volver a compartir el movimiento se actualiza su estado. Completar una tarea nunca registra un pago.

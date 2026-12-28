@@ -14,6 +14,16 @@ function vincularDispositivo() {
   console.log('Copia LD_VINCULAR desde Propiedades del script. Caduca en 15 minutos y solo sirve para un dispositivo.')
 }
 
+// Órbita uses independent, single-use pairing codes and device keys.
+function vincularOrbita() {
+  const who = ldAccount_()
+  if (!who || !ldFiles_(true).length) throw Error('Guarda primero una copia de Órbita en Drive.')
+  const code = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '')
+  ldLocked_(() => PropertiesService.getScriptProperties().setProperties({
+    LD_ORBITA: code, LD_ORBITA_HASTA: String(Date.now() + 15 * 60000), LD_ORBITA_USUARIO: who
+  }))
+  console.log('Copia LD_ORBITA en Órbita. El código caduca en 15 minutos.')
+}
 function desvincularDispositivos() {
   ldLocked_(() => {
     const props = PropertiesService.getScriptProperties()
@@ -45,7 +55,7 @@ function ldFetch_(path, options) {
 function ldAccount_() {
   return JSON.parse(ldFetch_('/drive/v3/about?fields=user(permissionId)').getContentText()).user.permissionId
 }
-function ldFiles_() {
+function ldFiles_(orbita) {
   const files = [], seen = new Set()
   let cursor = ''
   do {
@@ -54,6 +64,13 @@ function ldFiles_() {
     if (page.incompleteSearch || !Array.isArray(page.files)) throw Error('list')
     for (const f of page.files) {
       if (typeof f.name !== 'string' || !/^[A-Za-z0-9_-]+$/.test(f.id)) throw Error('file')
+      if (orbita) {
+        if (!/^\.?orbita-/i.test(f.name)) continue
+        const name = f.name.replace(/^orbita-/, 'brisa-')
+        if (!ldPattern_().test(name)) throw Error('list')
+        files.push({...f, name})
+        continue
+      }
       if (/^\.?brisa-[0-9]{8,}/i.test(f.name) && !ldPattern_().test(f.name)) throw Error('list')
       if (ldPattern_().test(f.name) || /^factura-[a-f0-9]{64}$/.test(f.name)) files.push(f)
     }
@@ -76,8 +93,8 @@ function ldAppend_(name, type, content) {
   if (!saved.id || saved.name !== name) throw Error('write')
   return true
 }
-function ldMove_(req) {
-  const files = ldFiles_(), pattern = ldPattern_()
+function ldMove_(req, orbita) {
+  const files = ldFiles_(orbita), pattern = ldPattern_()
   const names = files.map(f => f.name).filter(n => pattern.test(n))
   if (!names.length || new Set(names).size !== names.length) throw {status:409}
   if (req.cmd === 'list') return names
@@ -135,7 +152,7 @@ function ldMove_(req) {
   if (data.format !== 1 || data.version !== current[1] ||
       JSON.stringify(data.parents) !== JSON.stringify(base) || typeof data.operation !== 'string' ||
       (typeof data.gzip === 'string') === (data.data !== undefined)) throw {status:400}
-  return ldAppend_(name,'application/json',Utilities.newBlob(req.content).getBytes())
+  return ldAppend_(orbita ? name.replace(/^brisa-/, 'orbita-') : name,'application/json',Utilities.newBlob(req.content).getBytes())
 }
 // Solo espacios de la misma aplicación de Drive. Ninguna URL ni cabecera viene del cliente.
 function ldSpaces_(req) {
@@ -218,17 +235,23 @@ function ldSync_(e) {
     const valid = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
     if (!valid(req.key)) throw {status:401}
     const props = PropertiesService.getScriptProperties()
-    const slot = 'LD_D_' + ldHash_(req.key)
+    const orbita = req.cmd === 'orbita'
+    if (orbita) {
+      if (!['pair','list','read','write','prune','unlink'].includes(req.action)) throw {status:400}
+      req.cmd = req.action
+    }
+    const slot = (orbita ? 'LD_O_' : 'LD_D_') + ldHash_(req.key)
+    const pairing = orbita ? 'LD_ORBITA' : 'LD_VINCULAR'
     if (req.cmd === 'pair') {
-      if (!valid(req.code) || props.getProperty('LD_VINCULAR') !== req.code) throw {status:401}
+      if (!valid(req.code) || props.getProperty(pairing) !== req.code) throw {status:401}
       return ldLocked_(() => {
-        if (!valid(req.code) || props.getProperty('LD_VINCULAR') !== req.code ||
-            !(Number(props.getProperty('LD_HASTA')) > Date.now())) throw {status:401}
+        if (!valid(req.code) || props.getProperty(pairing) !== req.code ||
+            !(Number(props.getProperty(orbita ? 'LD_ORBITA_HASTA' : 'LD_HASTA')) > Date.now())) throw {status:401}
         const user = ldAccount_()
-        if (!user || props.getProperty('LD_USUARIO') !== user) throw {status:412}
-        const versions = ldFiles_().map(f => ldPattern_().exec(f.name)?.[1]).filter(Boolean)
+        if (!user || props.getProperty(orbita ? 'LD_ORBITA_USUARIO' : 'LD_USUARIO') !== user) throw {status:412}
+        const versions = ldFiles_(orbita).map(f => ldPattern_().exec(f.name)?.[1]).filter(Boolean)
         if (!versions.length) throw {status:412}
-        props.deleteProperty('LD_VINCULAR')
+        props.deleteProperty(pairing)
         props.setProperty(slot,user)
         return reply({ok:true,account:user,value:versions})
       })
@@ -250,8 +273,8 @@ function ldSync_(e) {
     }
     const value = ['write','saveInvoice','prune'].includes(req.cmd) ? ldLocked_(() => {
       if (props.getProperty(slot) !== user) throw {status:401}
-      return ldMove_(req)
-    }) : ldMove_(req)
+      return ldMove_(req, orbita)
+    }) : ldMove_(req, orbita)
     return reply({ok:true,account:user,value})
   } catch (error) {
     return reply({ok:false,status:Number(error?.status) || 503})
