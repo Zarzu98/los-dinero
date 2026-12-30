@@ -182,7 +182,7 @@ function ldSpaces_(req) {
     return pages(root + '?spaces=drive&pageSize=100&orderBy=modifiedTime%20desc&q=' +
       encodeURIComponent(query) + '&fields=nextPageToken,incompleteSearch,files(' + fields + ')','files').map(check)
   }
-  if (!['open','write'].includes(req.action) || typeof req.id !== 'string' ||
+  if (!['open','write','remove'].includes(req.action) || typeof req.id !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,256}$/.test(req.id)) throw {status:422}
   const path = root + '/' + req.id
   const get = () => ldFetch_(path + '?fields=' + fields)
@@ -190,6 +190,12 @@ function ldSpaces_(req) {
   const file = check(json(response))
   if (file.id !== req.id || !(Number(file.size) <= 20000000)) throw {status:422}
   const role = file.ownedByMe ? 'owner' : file.capabilities?.canEdit ? 'writer' : 'reader'
+  if (req.action === 'remove') {
+    if (role !== 'owner') throw {status:403}
+    if (file.version !== req.version) throw {status:409}
+    ldFetch_(path, {method:'delete'})
+    return true
+  }
   const valid = data => data?.format === 'space-v1' && typeof data.operation === 'string' &&
     data.space?.data?.version === 1 && data.space.id === 'shared'
   function read() {
@@ -268,7 +274,7 @@ function ldSync_(e) {
         if (props.getProperty(slot) !== user) throw {status:401}
         return ldSpaces_(req)
       }
-      const value = req.action === 'write' ? ldLocked_(run) : run()
+      const value = ['write','remove'].includes(req.action) ? ldLocked_(run) : run()
       return reply({ok:true,account:user,value})
     }
     const value = ['write','saveInvoice','prune'].includes(req.cmd) ? ldLocked_(() => {
@@ -280,3 +286,4 @@ function ldSync_(e) {
     return reply({ok:false,status:Number(error?.status) || 503})
   }
 }
+
