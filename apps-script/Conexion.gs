@@ -187,15 +187,23 @@ function ldSpaces_(req) {
   const path = root + '/' + req.id
   const get = () => ldFetch_(path + '?fields=' + fields)
   const response = get()
-  const file = check(json(response))
-  if (file.id !== req.id || !(Number(file.size) <= 20000000)) throw {status:422}
-  const role = file.ownedByMe ? 'owner' : file.capabilities?.canEdit ? 'writer' : 'reader'
   if (req.action === 'remove') {
-    if (role !== 'owner') throw {status:403}
-    if (file.version !== req.version) throw {status:409}
+    const file = json(response)
+    if (file.id !== req.id || file.mimeType !== 'application/json' || file.trashed) throw {status:404}
+    if (!file.ownedByMe) throw {status:403}
+    if (!file.version || file.version !== req.version) throw {status:409}
+    const data = json(ldFetch_(path + '?alt=media'))
+    if (data?.format !== 'space-v1' || typeof data.operation !== 'string' ||
+        data.space?.data?.version !== 1 || data.space.id !== 'shared') throw {status:422}
+    const latest = json(ldFetch_(path + '?fields=id,ownedByMe,version,trashed'))
+    if (latest.id !== req.id || !latest.ownedByMe || latest.trashed || latest.version !== req.version)
+      throw {status:409}
     ldFetch_(path, {method:'delete'})
     return true
   }
+  const file = check(json(response))
+  if (file.id !== req.id || !(Number(file.size) <= 20000000)) throw {status:422}
+  const role = file.ownedByMe ? 'owner' : file.capabilities?.canEdit ? 'writer' : 'reader'
   const valid = data => data?.format === 'space-v1' && typeof data.operation === 'string' &&
     data.space?.data?.version === 1 && data.space.id === 'shared'
   function read() {

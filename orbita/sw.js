@@ -2,7 +2,7 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'orbita-shell:' + encodeURIComponent(base) + ':'
-const build = '55fddadc3c3da5e5aa62'
+const build = 'e1eb7f916e44ce210c19'
 const current = prefix + build
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
