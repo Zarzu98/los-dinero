@@ -157,10 +157,11 @@ function ldMove_(req, orbita) {
 // Solo espacios de la misma aplicación de Drive. Ninguna URL ni cabecera viene del cliente.
 function ldSpaces_(req) {
   const root = '/drive/v3/files'
-  const fields = 'id,name,mimeType,appProperties,trashed,ownedByMe,owners(displayName,emailAddress),capabilities(canEdit,canShare),writersCanShare,version,headRevisionId,modifiedTime,size'
+  const fields = 'id,name,mimeType,appProperties,properties,trashed,ownedByMe,owners(displayName,emailAddress),capabilities(canEdit,canShare),writersCanShare,version,headRevisionId,modifiedTime,size'
   const json = response => JSON.parse(response.getContentText('UTF-8'))
   const check = f => {
-    if (!f || f.trashed || f.mimeType !== 'application/json' || f.appProperties?.losDinero !== 'space-v1' ||
+    if (!f || f.trashed || f.mimeType !== 'application/json' ||
+        (f.appProperties?.losDinero !== 'space-v1' && f.properties?.losDineroSpace !== 'space-v2') ||
         !f.headRevisionId || !f.version) throw {status:404}
     return {...f, appProperties:{losDinero:"space-v1"}}
   }
@@ -178,11 +179,11 @@ function ldSpaces_(req) {
     return rows
   }
   if (req.action === 'list') {
-    const query = "trashed = false and appProperties has { key='losDinero' and value='space-v1' }"
+    const query = "trashed = false and (appProperties has { key='losDinero' and value='space-v1' } or properties has { key='losDineroSpace' and value='space-v2' })"
     return pages(root + '?spaces=drive&pageSize=100&orderBy=modifiedTime%20desc&q=' +
       encodeURIComponent(query) + '&fields=nextPageToken,incompleteSearch,files(' + fields + ')','files').map(check)
   }
-  if (!['open','write','remove'].includes(req.action) || typeof req.id !== 'string' ||
+  if (!['open','format','write','remove','v2Append'].includes(req.action) || typeof req.id !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,256}$/.test(req.id)) throw {status:422}
   const path = root + '/' + req.id
   const get = () => ldFetch_(path + '?fields=' + fields)
@@ -204,15 +205,68 @@ function ldSpaces_(req) {
   const file = check(json(response))
   if (file.id !== req.id || !(Number(file.size) <= 20000000)) throw {status:422}
   const role = file.ownedByMe ? 'owner' : file.capabilities?.canEdit ? 'writer' : 'reader'
+  if (req.action === 'format') {
+    const data = json(ldFetch_(path + '?alt=media'))
+    if (data?.format === 'space-v2') return 'space-v2'
+    if (data?.format === 'space-v1' && data.space?.data?.version === 1) return 'space-v1'
+    throw {status:422}
+  }
+  function bundle(pointer, cursor) {
+    if (pointer?.format !== 'space-v2' || !/^[a-zA-Z0-9_-]{1,256}$/.test(pointer.folderId) ||
+        !/^[a-zA-Z0-9_-]{1,256}$/.test(pointer.baseId)) throw {status:422}
+    const folderPath = root + '/' + pointer.folderId
+    const folder = json(ldFetch_(folderPath + '?fields=id,mimeType,properties,trashed'))
+    if (folder.trashed || folder.mimeType !== 'application/vnd.google-apps.folder' ||
+        folder.properties?.losDinero !== 'folder-v2' || folder.properties.space !== req.id) throw {status:404}
+    const rows = pages(root + '?q=' + encodeURIComponent("'" + pointer.folderId + "' in parents and trashed = false") +
+      '&fields=nextPageToken,incompleteSearch,files(id,version,properties)&pageSize=1000', 'files')
+    const ops = rows.filter(f => f.properties?.losDinero === 'operation-v2' && f.properties.space === req.id)
+      .sort((a,b) => a.id.localeCompare(b.id))
+    const stamp = ldHash_(JSON.stringify(ops.map(f => [f.id, f.version])))
+    if (cursor === stamp) return null
+    const base = json(ldFetch_(root + '/' + pointer.baseId + '?alt=media'))
+    if (base?.format !== 'space-base-v2') throw {status:422}
+    const operations = ops.map(f => json(ldFetch_(root + '/' + f.id + '?alt=media')))
+    return {file, pointer, base, operations, cursor:stamp}
+  }
+  if (req.action === 'v2Append') {
+    if (!file.capabilities?.canEdit) throw {status:403}
+    const pointer = json(ldFetch_(path + '?alt=media'))
+    const current = bundle(pointer)
+    const op = req.data
+    if (op?.format !== 'space-op-v2' || typeof op.id !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(op.id) ||
+        !Array.isArray(op.parents) || !Array.isArray(op.changes) || !Array.isArray(op.resolves)) throw {status:422}
+    const prior = current.operations.find(o => o.id === op.id)
+    if (prior) {
+      if (JSON.stringify(prior) !== JSON.stringify(op)) throw {status:409}
+      return current
+    }
+    if (op.parents.some(p => !current.operations.some(o => o.id === p))) throw {status:409}
+    const content = JSON.stringify(op)
+    if (Utilities.newBlob(content).getBytes().length > 20000000) throw {status:413}
+    const boundary = 'ld-' + Utilities.getUuid()
+    const meta = {name:'op-' + op.id + '.json', mimeType:'application/json', parents:[pointer.folderId],
+      properties:{losDinero:'operation-v2', space:req.id}}
+    const payload = ['--' + boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(meta),
+      '--' + boundary,'Content-Type: application/json; charset=UTF-8','',content,'--' + boundary + '--',''].join('\r\n')
+    ldFetch_('/upload' + root + '?uploadType=multipart', {
+      method:'post', contentType:'multipart/related; boundary=' + boundary, payload
+    })
+    return bundle(pointer)
+  }
   const valid = data => data?.format === 'space-v1' && typeof data.operation === 'string' &&
     data.space?.data?.version === 1 && data.space.id === 'shared'
   function read() {
     const data = json(ldFetch_(path + '?alt=media'))
+    if (data?.format === 'space-v2') return bundle(data, req.cursor)
     if (!valid(data)) throw {status:422}
     if (check(json(get())).version !== file.version) throw {status:409}
     return {file, data}
   }
-  if (req.action === 'open') return req.version === file.version && req.role === role ? null : read()
+  if (req.action === 'open') {
+    if (req.cursor) return read()
+    return req.version === file.version && req.role === role ? null : read()
+  }
   if (!file.capabilities?.canEdit) throw {status:403}
   if (!valid(req.data)) throw {status:422}
   if (file.version !== req.version || file.headRevisionId !== req.data.parent) {
@@ -282,7 +336,7 @@ function ldSync_(e) {
         if (props.getProperty(slot) !== user) throw {status:401}
         return ldSpaces_(req)
       }
-      const value = ['write','remove'].includes(req.action) ? ldLocked_(run) : run()
+      const value = ['write','remove','v2Append'].includes(req.action) ? ldLocked_(run) : run()
       return reply({ok:true,account:user,value})
     }
     const value = ['write','saveInvoice','prune'].includes(req.cmd) ? ldLocked_(() => {
