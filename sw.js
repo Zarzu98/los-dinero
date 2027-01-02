@@ -2,12 +2,12 @@
 // records, authorizations, Drive responses, or resources belonging to other apps.
 const base = self.registration.scope
 const prefix = 'los-dinero-shell:' + encodeURIComponent(base) + ':'
-const build = '036b33e968b881d34444'
+const build = '41b148495fbcf075d02b'
 const current = prefix + build
 const main = new URL('./', base).href
 const alternate = new URL('index.html', base).href
 const staticFiles = new Set(
-  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84","./assets/DataManager-CVkilDgG.css","./assets/DataManager-Cz5h1c-Q.js","./assets/Finder-CSR1DX4i.js","./assets/Import-CQ68sWdm.css","./assets/Import-D_zZgqkH.js","./assets/Recurring-DnnLA22C.js","./assets/Recurring-pZJOCXRw.css","./assets/Trash-B0EpPWTS.js","./assets/index-BEeU2zhB.js","./assets/index-DyC2pBmw.css","./assets/inter-latin-wght-normal-B-_oQOMI.woff2","./assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2"]].map((file) => new URL(file, base).href),
+  ['manifest.webmanifest', ...["./icon-180.png?v=51ba32bb7c2b","./icon-192.png?v=cec30597d55f","./icon-512.png?v=cccdf728ff84","./assets/DataManager-Bsh1NBnj.js","./assets/DataManager-CVkilDgG.css","./assets/Finder-EyJBts0o.js","./assets/Import-CQ68sWdm.css","./assets/Import-OUxrLozw.js","./assets/Recurring-BPLwEbeV.js","./assets/Recurring-pZJOCXRw.css","./assets/Trash-Dy7LdUDD.js","./assets/index-BKqjLib5.css","./assets/index-CHBR3Vrl.js","./assets/inter-latin-wght-normal-B-_oQOMI.woff2","./assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2"]].map((file) => new URL(file, base).href),
 )
 const marker = '<meta name="application-name" content="Los Dinero">'
 
